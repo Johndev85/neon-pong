@@ -11,11 +11,14 @@ const GAME_CONFIG = {
   MAX_BALL_SPEED: 16,         // Permite más progresión
   CPU_SPEED: 4.2,             // CPU más lenta inicialmente
   PADDLE_HEIGHT: 80,
+  PADDLE_HEIGHT_LARGE: 120,   // 50% más alto para power-up
   PADDLE_WIDTH: 12,
   BALL_SIZE: 10,
   SPEED_INCREMENT: 1.025,     // Incremento más gradual (2.5% vs 5%)
   TRAIL_LENGTH: 25,           // Rastro más largo
-  SCREEN_SHAKE_THRESHOLD: 10  // Umbral para activar screen shake
+  SCREEN_SHAKE_THRESHOLD: 10, // Umbral para activar screen shake
+  POWERUP_SPAWN_INTERVAL: 15000, // Spawn cada 15 segundos
+  POWERUP_SIZE: 20            // Tamaño de los power-ups
 };
 
 // Configuración de efectos visuales
@@ -34,7 +37,50 @@ const gameState = {
   playerScore: 0,
   cpuScore: 0,
   winner: null,
-  particles: []
+  particles: [],
+  balls: [],                  // Array de pelotas (para multi-ball)
+  powerUps: [],              // Power-ups activos en pantalla
+  activePowerUps: {          // Power-ups temporalmente activos
+    largePaddle: { active: false, endTime: 0 },
+    slowMotion: { active: false, endTime: 0 },
+    shield: { active: false, endTime: 0, used: false },
+    magnetic: { active: false, endTime: 0 }
+  },
+  lastPowerUpSpawn: 0
+};
+
+// Tipos de power-ups
+const POWERUP_TYPES = {
+  MULTI_BALL: {
+    type: 'MULTI_BALL',
+    color: '#ffff00',
+    symbol: '●●●',
+    duration: null // Permanente hasta perder las pelotas
+  },
+  LARGE_PADDLE: {
+    type: 'LARGE_PADDLE',
+    color: '#00ff00',
+    symbol: '═',
+    duration: 10000 // 10 segundos
+  },
+  SLOW_MOTION: {
+    type: 'SLOW_MOTION',
+    color: '#00ffff',
+    symbol: '◷',
+    duration: 5000 // 5 segundos
+  },
+  SHIELD: {
+    type: 'SHIELD',
+    color: '#ff00ff',
+    symbol: '🛡',
+    duration: 30000 // 30 segundos o hasta usarlo
+  },
+  MAGNETIC: {
+    type: 'MAGNETIC',
+    color: '#ff6600',
+    symbol: '🧲',
+    duration: 8000 // 8 segundos
+  }
 };
 
 // Referencias a elementos del DOM
@@ -75,8 +121,21 @@ function setupCanvas() {
 
 // Objetos del juego
 const paddle = {
-  player: { x: 30, y: 160, width: GAME_CONFIG.PADDLE_WIDTH, height: GAME_CONFIG.PADDLE_HEIGHT, color: '#00ffff' },
-  cpu: { x: 758, y: 160, width: GAME_CONFIG.PADDLE_WIDTH, height: GAME_CONFIG.PADDLE_HEIGHT, color: '#ff00ff' }
+  player: { 
+    x: 30, 
+    y: 160, 
+    width: GAME_CONFIG.PADDLE_WIDTH, 
+    height: GAME_CONFIG.PADDLE_HEIGHT, 
+    color: '#00ffff',
+    originalHeight: GAME_CONFIG.PADDLE_HEIGHT
+  },
+  cpu: { 
+    x: 758, 
+    y: 160, 
+    width: GAME_CONFIG.PADDLE_WIDTH, 
+    height: GAME_CONFIG.PADDLE_HEIGHT, 
+    color: '#ff00ff' 
+  }
 };
 
 const ball = {
@@ -89,6 +148,71 @@ const ball = {
   color: '#39ff14',
   trail: []
 };
+
+// Clase PowerUp
+class PowerUp {
+  constructor(x, y, powerUpType) {
+    this.x = x;
+    this.y = y;
+    this.type = powerUpType.type;
+    this.color = powerUpType.color;
+    this.symbol = powerUpType.symbol;
+    this.duration = powerUpType.duration;
+    this.size = GAME_CONFIG.POWERUP_SIZE;
+    this.active = true;
+    this.spawnTime = Date.now();
+    this.pulsePhase = 0;
+  }
+
+  update() {
+    this.pulsePhase += 0.05;
+  }
+
+  draw(ctx) {
+    const pulse = Math.sin(this.pulsePhase) * 0.3 + 0.7;
+    const size = this.size * pulse;
+    
+    ctx.save();
+    
+    // Glow exterior
+    ctx.shadowBlur = 20 * pulse;
+    ctx.shadowColor = this.color;
+    
+    // Fondo del power-up
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, size, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Borde brillante
+    ctx.strokeStyle = this.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, size, 0, Math.PI * 2);
+    ctx.stroke();
+    
+    // Símbolo del power-up
+    ctx.fillStyle = this.color;
+    ctx.font = `${size}px Arial`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowBlur = 10;
+    ctx.fillText(this.symbol, this.x, this.y + 2);
+    
+    ctx.restore();
+  }
+
+  // Verificar colisión con pelota
+  checkCollision(ball) {
+    const ballCenterX = ball.x + ball.width / 2;
+    const ballCenterY = ball.y + ball.height / 2;
+    const distance = Math.sqrt(
+      Math.pow(ballCenterX - this.x, 2) + 
+      Math.pow(ballCenterY - this.y, 2)
+    );
+    return distance < (this.size + ball.width / 2);
+  }
+}
 
 // Entrada del teclado
 const keys = {
@@ -293,6 +417,12 @@ class Particle {
         this.size = 3 + Math.random() * 5;
         this.decay = 0.02 + Math.random() * 0.015;
         break;
+      case 'powerup':
+        this.vx = (Math.random() - 0.5) * 4;
+        this.vy = (Math.random() - 0.5) * 4;
+        this.size = 3 + Math.random() * 3;
+        this.decay = 0.02 + Math.random() * 0.01;
+        break;
       default:
         this.vx = (Math.random() - 0.5) * 6;
         this.vy = (Math.random() - 0.5) * 6;
@@ -343,6 +473,14 @@ class Particle {
         gradient.addColorStop(1, 'transparent');
         ctx.fillStyle = gradient;
         ctx.shadowBlur = 20;
+        ctx.shadowColor = this.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, this.size, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      case 'powerup':
+        ctx.fillStyle = this.color;
+        ctx.shadowBlur = 15;
         ctx.shadowColor = this.color;
         ctx.beginPath();
         ctx.arc(0, 0, this.size, 0, Math.PI * 2);
@@ -406,10 +544,124 @@ function getShakeOffset() {
   return offset;
 }
 
+// Spawn aleatorio de power-ups
+function spawnPowerUp() {
+  if (!gameState.isRunning || gameState.isPaused || gameState.winner) return;
+  
+  const now = Date.now();
+  if (now - gameState.lastPowerUpSpawn < GAME_CONFIG.POWERUP_SPAWN_INTERVAL) return;
+  
+  // No spawnear si ya hay un power-up activo
+  if (gameState.powerUps.length > 0) return;
+  
+  // Elegir tipo de power-up aleatorio
+  const types = Object.values(POWERUP_TYPES);
+  const randomType = types[Math.floor(Math.random() * types.length)];
+  
+  // Posición aleatoria en el área de juego (evitando bordes)
+  const x = 150 + Math.random() * (BASE_WIDTH - 300);
+  const y = 50 + Math.random() * (BASE_HEIGHT - 100);
+  
+  gameState.powerUps.push(new PowerUp(x, y, randomType));
+  gameState.lastPowerUpSpawn = now;
+}
+
+// Activar efecto de power-up
+function activatePowerUp(powerUpType) {
+  const now = Date.now();
+  
+  switch(powerUpType) {
+    case 'MULTI_BALL':
+      activateMultiBall();
+      break;
+    case 'LARGE_PADDLE':
+      gameState.activePowerUps.largePaddle.active = true;
+      gameState.activePowerUps.largePaddle.endTime = now + POWERUP_TYPES.LARGE_PADDLE.duration;
+      paddle.player.height = GAME_CONFIG.PADDLE_HEIGHT_LARGE;
+      playSound('powerup');
+      break;
+    case 'SLOW_MOTION':
+      gameState.activePowerUps.slowMotion.active = true;
+      gameState.activePowerUps.slowMotion.endTime = now + POWERUP_TYPES.SLOW_MOTION.duration;
+      playSound('powerup');
+      break;
+    case 'SHIELD':
+      gameState.activePowerUps.shield.active = true;
+      gameState.activePowerUps.shield.endTime = now + POWERUP_TYPES.SHIELD.duration;
+      gameState.activePowerUps.shield.used = false;
+      playSound('powerup');
+      break;
+    case 'MAGNETIC':
+      gameState.activePowerUps.magnetic.active = true;
+      gameState.activePowerUps.magnetic.endTime = now + POWERUP_TYPES.MAGNETIC.duration;
+      playSound('powerup');
+      break;
+  }
+  
+  // Efecto visual de recolección
+  createExplosion(ball.x, ball.y, '#ffffff', 20, 'powerup');
+}
+
+// Activar multi-ball
+function activateMultiBall() {
+  if (gameState.balls.length === 0) {
+    // Si no hay pelotas adicionales, crear 2 copias de la pelota actual
+    const originalBall = gameState.balls[0] || ball;
+    
+    for (let i = 0; i < 2; i++) {
+      const newBall = {
+        x: originalBall.x,
+        y: originalBall.y,
+        width: GAME_CONFIG.BALL_SIZE,
+        height: GAME_CONFIG.BALL_SIZE,
+        speedX: originalBall.speedX * (i === 0 ? 1.1 : 0.9),
+        speedY: originalBall.speedY * (i === 0 ? 0.9 : 1.1) + (i === 0 ? -2 : 2),
+        color: '#39ff14',
+        trail: []
+      };
+      gameState.balls.push(newBall);
+    }
+  }
+  playSound('powerup');
+}
+
+// Verificar y actualizar power-ups temporales
+function updateActivePowerUps() {
+  const now = Date.now();
+  
+  // Large Paddle
+  if (gameState.activePowerUps.largePaddle.active && now > gameState.activePowerUps.largePaddle.endTime) {
+    gameState.activePowerUps.largePaddle.active = false;
+    paddle.player.height = GAME_CONFIG.PADDLE_HEIGHT;
+  }
+  
+  // Slow Motion
+  if (gameState.activePowerUps.slowMotion.active && now > gameState.activePowerUps.slowMotion.endTime) {
+    gameState.activePowerUps.slowMotion.active = false;
+  }
+  
+  // Shield
+  if (gameState.activePowerUps.shield.active && now > gameState.activePowerUps.shield.endTime) {
+    gameState.activePowerUps.shield.active = false;
+    gameState.activePowerUps.shield.used = false;
+  }
+  
+  // Magnetic
+  if (gameState.activePowerUps.magnetic.active && now > gameState.activePowerUps.magnetic.endTime) {
+    gameState.activePowerUps.magnetic.active = false;
+  }
+}
+
+// Obtener multiplicador de velocidad (para slow motion)
+function getSpeedMultiplier() {
+  return gameState.activePowerUps.slowMotion.active ? 0.5 : 1;
+}
+
 // Iniciar juego
 function startGame() {
   gameState.isRunning = true;
   gameState.isPaused = false;
+  gameState.lastPowerUpSpawn = Date.now();
   gameOverlay.style.display = 'none';
   resetBall();
   gameLoop();
@@ -428,6 +680,19 @@ function resetGame() {
   gameState.winner = null;
   gameState.isRunning = false;
   gameState.isPaused = false;
+  gameState.balls = [];
+  gameState.powerUps = [];
+  gameState.lastPowerUpSpawn = 0;
+  
+  // Resetear power-ups activos
+  gameState.activePowerUps.largePaddle.active = false;
+  gameState.activePowerUps.slowMotion.active = false;
+  gameState.activePowerUps.shield.active = false;
+  gameState.activePowerUps.magnetic.active = false;
+  gameState.activePowerUps.shield.used = false;
+  
+  // Resetear paleta
+  paddle.player.height = GAME_CONFIG.PADDLE_HEIGHT;
 
   playerScoreEl.textContent = '0';
   cpuScoreEl.textContent = '0';
@@ -444,11 +709,14 @@ function resetBall() {
   ball.speedX = (Math.random() > 0.5 ? 1 : -1) * GAME_CONFIG.INITIAL_BALL_SPEED;
   ball.speedY = (Math.random() - 0.5) * GAME_CONFIG.INITIAL_BALL_SPEED;
   ball.trail = [];
+  
+  // Limpiar pelotas adicionales
+  gameState.balls = [];
 }
 
 // Actualizar paleta del jugador
 function updatePlayerPaddle() {
-  const speed = GAME_CONFIG.PADDLE_SPEED;
+  const speed = GAME_CONFIG.PADDLE_SPEED * getSpeedMultiplier();
 
   if ((keys.w || keys.ArrowUp) && paddle.player.y > 0) {
     paddle.player.y -= speed;
@@ -460,110 +728,185 @@ function updatePlayerPaddle() {
 
 // IA de la CPU con "humanización"
 function updateCPUPaddle() {
+  // Usar la pelota principal para la IA
+  const targetBall = gameState.balls[0] || ball;
   const paddleCenter = paddle.cpu.y + paddle.cpu.height / 2;
-  const ballCenter = ball.y + ball.height / 2;
+  const ballCenter = targetBall.y + targetBall.height / 2;
   const reactionDelay = 0.85; // La CPU no es perfecta
   const randomError = (Math.random() - 0.5) * 30;
 
   const targetY = ballCenter + randomError;
 
   if (paddleCenter < targetY - 10 && paddle.cpu.y < 400 - paddle.cpu.height) {
-    paddle.cpu.y += GAME_CONFIG.CPU_SPEED * reactionDelay;
+    paddle.cpu.y += GAME_CONFIG.CPU_SPEED * reactionDelay * getSpeedMultiplier();
   } else if (paddleCenter > targetY + 10 && paddle.cpu.y > 0) {
-    paddle.cpu.y -= GAME_CONFIG.CPU_SPEED * reactionDelay;
+    paddle.cpu.y -= GAME_CONFIG.CPU_SPEED * reactionDelay * getSpeedMultiplier();
   }
 }
 
-// Actualizar pelota con efectos visuales
-function updateBall() {
+// Actualizar una pelota individual
+function updateSingleBall(ballObj, isMainBall = false) {
+  const speedMultiplier = getSpeedMultiplier();
+  
   // Calcular velocidad actual para efectos
-  const currentSpeed = Math.sqrt(ball.speedX * ball.speedX + ball.speedY * ball.speedY);
+  const currentSpeed = Math.sqrt(ballObj.speedX * ballObj.speedX + ballObj.speedY * ballObj.speedY);
   
   // Actualizar intensidad del glow basado en velocidad
-  VISUAL_EFFECTS.glowIntensity = 1 + (currentSpeed / GAME_CONFIG.MAX_BALL_SPEED) * 2;
+  if (isMainBall) {
+    VISUAL_EFFECTS.glowIntensity = 1 + (currentSpeed / GAME_CONFIG.MAX_BALL_SPEED) * 2;
+  }
   
   // Guardar posición para el trail con información de velocidad
-  ball.trail.push({ 
-    x: ball.x, 
-    y: ball.y, 
+  ballObj.trail.push({ 
+    x: ballObj.x, 
+    y: ballObj.y, 
     alpha: 1,
     speed: currentSpeed,
     timestamp: Date.now()
   });
-  if (ball.trail.length > GAME_CONFIG.TRAIL_LENGTH) ball.trail.shift();
+  if (ballObj.trail.length > GAME_CONFIG.TRAIL_LENGTH) ballObj.trail.shift();
 
   // Actualizar trail con fade basado en velocidad
-  ball.trail.forEach((pos, i) => {
-    const age = (ball.trail.length - i) / ball.trail.length;
+  ballObj.trail.forEach((pos, i) => {
+    const age = (ballObj.trail.length - i) / ballObj.trail.length;
     pos.alpha = age * (0.3 + (pos.speed / GAME_CONFIG.MAX_BALL_SPEED) * 0.7);
   });
 
-  ball.x += ball.speedX;
-  ball.y += ball.speedY;
+  // Aplicar efecto magnético
+  if (gameState.activePowerUps.magnetic.active && ballObj.speedX < 0) {
+    const paddleCenterY = paddle.player.y + paddle.player.height / 2;
+    const ballCenterY = ballObj.y + ballObj.height / 2;
+    const diff = paddleCenterY - ballCenterY;
+    ballObj.speedY += diff * 0.005; // Atraer suavemente hacia el centro de la paleta
+  }
+
+  ballObj.x += ballObj.speedX * speedMultiplier;
+  ballObj.y += ballObj.speedY * speedMultiplier;
 
   // Rebote en paredes superior e inferior
-  if (ball.y <= 0 || ball.y >= 400 - ball.height) {
-    ball.speedY = -ball.speedY;
-    ball.y = ball.y <= 0 ? 0 : 400 - ball.height;
+  if (ballObj.y <= 0 || ballObj.y >= 400 - ballObj.height) {
+    ballObj.speedY = -ballObj.speedY;
+    ballObj.y = ballObj.y <= 0 ? 0 : 400 - ballObj.height;
     
     // Screen shake basado en velocidad
-    if (currentSpeed > GAME_CONFIG.SCREEN_SHAKE_THRESHOLD) {
+    if (currentSpeed > GAME_CONFIG.SCREEN_SHAKE_THRESHOLD && isMainBall) {
       triggerScreenShake(currentSpeed / 2);
     }
     
-    createExplosion(ball.x, ball.y, '#00ffff', 8, 'spark');
+    if (isMainBall) {
+      createExplosion(ballObj.x, ballObj.y, '#00ffff', 8, 'spark');
+    }
   }
 
   // Colisión con paleta del jugador
   if (
-    ball.x <= paddle.player.x + paddle.player.width &&
-    ball.x >= paddle.player.x &&
-    ball.y + ball.height >= paddle.player.y &&
-    ball.y <= paddle.player.y + paddle.player.height &&
-    ball.speedX < 0
+    ballObj.x <= paddle.player.x + paddle.player.width &&
+    ballObj.x >= paddle.player.x &&
+    ballObj.y + ballObj.height >= paddle.player.y &&
+    ballObj.y <= paddle.player.y + paddle.player.height &&
+    ballObj.speedX < 0
   ) {
-    ball.speedX = -ball.speedX * GAME_CONFIG.SPEED_INCREMENT;
-    ball.speedY += (ball.y - (paddle.player.y + paddle.player.height / 2)) * 0.1;
+    ballObj.speedX = -ballObj.speedX * GAME_CONFIG.SPEED_INCREMENT;
+    ballObj.speedY += (ballObj.y - (paddle.player.y + paddle.player.height / 2)) * 0.1;
     
     // Screen shake proporcional a la velocidad
-    triggerScreenShake(Math.min(currentSpeed, 10));
-    
-    // Explosión épica
-    createEpicExplosion(ball.x, ball.y, '#00ffff', '#ffffff');
-    playSound('hit');
+    if (isMainBall) {
+      triggerScreenShake(Math.min(currentSpeed, 10));
+      createEpicExplosion(ballObj.x, ballObj.y, '#00ffff', '#ffffff');
+      playSound('hit');
+    }
 
     // Limitar velocidad máxima
-    if (Math.abs(ball.speedX) > GAME_CONFIG.MAX_BALL_SPEED) {
-      ball.speedX = Math.sign(ball.speedX) * GAME_CONFIG.MAX_BALL_SPEED;
+    if (Math.abs(ballObj.speedX) > GAME_CONFIG.MAX_BALL_SPEED) {
+      ballObj.speedX = Math.sign(ballObj.speedX) * GAME_CONFIG.MAX_BALL_SPEED;
     }
   }
 
   // Colisión con paleta de la CPU
   if (
-    ball.x + ball.width >= paddle.cpu.x &&
-    ball.x <= paddle.cpu.x + paddle.cpu.width &&
-    ball.y + ball.height >= paddle.cpu.y &&
-    ball.y <= paddle.cpu.y + paddle.cpu.height &&
-    ball.speedX > 0
+    ballObj.x + ballObj.width >= paddle.cpu.x &&
+    ballObj.x <= paddle.cpu.x + paddle.cpu.width &&
+    ballObj.y + ballObj.height >= paddle.cpu.y &&
+    ballObj.y <= paddle.cpu.y + paddle.cpu.height &&
+    ballObj.speedX > 0
   ) {
-    ball.speedX = -ball.speedX * GAME_CONFIG.SPEED_INCREMENT;
-    ball.speedY += (ball.y - (paddle.cpu.y + paddle.cpu.height / 2)) * 0.1;
+    ballObj.speedX = -ballObj.speedX * GAME_CONFIG.SPEED_INCREMENT;
+    ballObj.speedY += (ballObj.y - (paddle.cpu.y + paddle.cpu.height / 2)) * 0.1;
     
     // Screen shake proporcional a la velocidad
-    triggerScreenShake(Math.min(currentSpeed, 10));
-    
-    // Explosión épica
-    createEpicExplosion(ball.x, ball.y, '#ff00ff', '#ffffff');
-    playSound('hit');
+    if (isMainBall) {
+      triggerScreenShake(Math.min(currentSpeed, 10));
+      createEpicExplosion(ballObj.x, ballObj.y, '#ff00ff', '#ffffff');
+      playSound('hit');
+    }
 
     // Limitar velocidad máxima
-    if (Math.abs(ball.speedX) > GAME_CONFIG.MAX_BALL_SPEED) {
-      ball.speedX = Math.sign(ball.speedX) * GAME_CONFIG.MAX_BALL_SPEED;
+    if (Math.abs(ballObj.speedX) > GAME_CONFIG.MAX_BALL_SPEED) {
+      ballObj.speedX = Math.sign(ballObj.speedX) * GAME_CONFIG.MAX_BALL_SPEED;
     }
   }
 
-  // Punto para CPU
-  if (ball.x < 0) {
+  // Retornar resultado de colisión con bordes
+  if (ballObj.x < 0) {
+    return 'cpu_point';
+  }
+  if (ballObj.x > 800) {
+    return 'player_point';
+  }
+  
+  return null;
+}
+
+// Actualizar pelota con efectos visuales mejorados
+function updateBall() {
+  // Verificar colisiones con power-ups
+  gameState.powerUps = gameState.powerUps.filter(powerUp => {
+    powerUp.update();
+    
+    // Verificar colisión con pelota principal
+    if (powerUp.checkCollision(ball)) {
+      activatePowerUp(powerUp.type);
+      return false; // Eliminar power-up
+    }
+    
+    // Verificar colisión con pelotas adicionales
+    for (let ballObj of gameState.balls) {
+      if (powerUp.checkCollision(ballObj)) {
+        activatePowerUp(powerUp.type);
+        return false;
+      }
+    }
+    
+    return true; // Mantener power-up
+  });
+  
+  // Actualizar pelota principal
+  const mainResult = updateSingleBall(ball, true);
+  
+  // Actualizar pelotas adicionales
+  const ballResults = gameState.balls.map((ballObj, index) => {
+    const result = updateSingleBall(ballObj, false);
+    return { index, result };
+  });
+  
+  // Eliminar pelotas que salieron (puntos)
+  const ballsToRemove = ballResults.filter(r => r.result !== null).map(r => r.index);
+  gameState.balls = gameState.balls.filter((_, index) => !ballsToRemove.includes(index));
+  
+  // Manejar punto para CPU
+  if (mainResult === 'cpu_point' || ballResults.some(r => r.result === 'cpu_point')) {
+    // Verificar escudo
+    if (gameState.activePowerUps.shield.active && !gameState.activePowerUps.shield.used) {
+      gameState.activePowerUps.shield.used = true;
+      gameState.activePowerUps.shield.active = false;
+      // Rebote la pelota de vuelta
+      ball.speedX = Math.abs(ball.speedX);
+      ball.x = 50;
+      createEpicExplosion(50, ball.y, '#ff00ff', '#ffffff');
+      playSound('hit');
+      return;
+    }
+    
     gameState.cpuScore++;
     cpuScoreEl.textContent = gameState.cpuScore;
     triggerScreenShake(12);
@@ -571,10 +914,11 @@ function updateBall() {
     playSound('score');
     checkWin();
     resetBall();
+    return;
   }
-
-  // Punto para jugador
-  if (ball.x > 800) {
+  
+  // Manejar punto para jugador
+  if (mainResult === 'player_point' || ballResults.some(r => r.result === 'player_point')) {
     gameState.playerScore++;
     playerScoreEl.textContent = gameState.playerScore;
     triggerScreenShake(12);
@@ -641,6 +985,16 @@ function playSound(type) {
       oscillator.start(audioContext.currentTime);
       oscillator.stop(audioContext.currentTime + 0.3);
       break;
+    case 'powerup':
+      // Sonido ascendente para power-up
+      oscillator.frequency.setValueAtTime(523, audioContext.currentTime);
+      oscillator.frequency.exponentialRampToValueAtTime(1047, audioContext.currentTime + 0.2);
+      oscillator.type = 'sine';
+      gainNode.gain.setValueAtTime(0.15, audioContext.currentTime);
+      gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+      oscillator.start(audioContext.currentTime);
+      oscillator.stop(audioContext.currentTime + 0.3);
+      break;
     case 'win':
       // Secuencia de victoria
       [523, 659, 784, 1047].forEach((freq, i) => {
@@ -686,7 +1040,12 @@ function draw() {
   ctx.stroke();
   ctx.restore();
 
-  // Dibujar trail de energía mejorado con gradiente
+  // Dibujar power-ups
+  gameState.powerUps.forEach(powerUp => {
+    powerUp.draw(ctx);
+  });
+
+  // Dibujar trail de energía mejorado con gradiente para pelota principal
   if (ball.trail.length > 1) {
     for (let i = 0; i < ball.trail.length - 1; i++) {
       const pos = ball.trail[i];
@@ -713,6 +1072,55 @@ function draw() {
     }
   }
 
+  // Dibujar trails de pelotas adicionales
+  gameState.balls.forEach((ballObj, index) => {
+    if (ballObj.trail.length > 1) {
+      const colors = ['#ffff00', '#ff00ff'];
+      const ballColor = colors[index % colors.length];
+      
+      for (let i = 0; i < ballObj.trail.length - 1; i++) {
+        const pos = ballObj.trail[i];
+        const nextPos = ballObj.trail[i + 1];
+        const alpha = pos.alpha * 0.6;
+        
+        ctx.save();
+        ctx.strokeStyle = ballColor.replace(')', `, ${alpha})`).replace('rgb', 'rgba');
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = (i / ballObj.trail.length) * ballObj.width;
+        ctx.lineCap = 'round';
+        ctx.shadowBlur = 5;
+        ctx.shadowColor = ballColor;
+        ctx.beginPath();
+        ctx.moveTo(pos.x + ballObj.width / 2, pos.y + ballObj.height / 2);
+        ctx.lineTo(nextPos.x + ballObj.width / 2, nextPos.y + ballObj.height / 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  });
+
+  // Dibujar escudo si está activo
+  if (gameState.activePowerUps.shield.active && !gameState.activePowerUps.shield.used) {
+    ctx.save();
+    ctx.strokeStyle = '#ff00ff';
+    ctx.lineWidth = 3;
+    ctx.shadowBlur = 20;
+    ctx.shadowColor = '#ff00ff';
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(paddle.player.x - 10, paddle.player.y);
+    ctx.lineTo(paddle.player.x - 10, paddle.player.y + paddle.player.height);
+    ctx.stroke();
+    
+    // Indicador de tiempo restante
+    const remaining = Math.max(0, gameState.activePowerUps.shield.endTime - Date.now());
+    const totalDuration = POWERUP_TYPES.SHIELD.duration;
+    const height = (remaining / totalDuration) * paddle.player.height;
+    ctx.fillStyle = 'rgba(255, 0, 255, 0.3)';
+    ctx.fillRect(paddle.player.x - 15, paddle.player.y + paddle.player.height - height, 5, height);
+    ctx.restore();
+  }
+
   // Dibujar paleta del jugador con efecto de energía
   ctx.save();
   ctx.fillStyle = paddle.player.color;
@@ -727,6 +1135,15 @@ function draw() {
   // Efecto de energía interna
   ctx.fillStyle = `rgba(255, 255, 255, ${0.3 + Math.sin(Date.now() / 200) * 0.2})`;
   ctx.fillRect(paddle.player.x + 2, paddle.player.y + 2, paddle.player.width - 4, paddle.player.height - 4);
+  
+  // Indicador de large paddle
+  if (gameState.activePowerUps.largePaddle.active) {
+    const remaining = Math.max(0, gameState.activePowerUps.largePaddle.endTime - Date.now());
+    const totalDuration = POWERUP_TYPES.LARGE_PADDLE.duration;
+    const alpha = remaining / totalDuration;
+    ctx.fillStyle = `rgba(0, 255, 0, ${alpha * 0.5})`;
+    ctx.fillRect(paddle.player.x - 5, paddle.player.y, 3, paddle.player.height);
+  }
   ctx.restore();
 
   // Dibujar paleta de la CPU con efecto de energía
@@ -745,7 +1162,7 @@ function draw() {
   ctx.fillRect(paddle.cpu.x + 2, paddle.cpu.y + 2, paddle.cpu.width - 4, paddle.cpu.height - 4);
   ctx.restore();
 
-  // Dibujar pelota con glow dinámico basado en velocidad
+  // Dibujar pelota principal con glow dinámico basado en velocidad
   ctx.save();
   const ballCenterX = ball.x + ball.width / 2;
   const ballCenterY = ball.y + ball.height / 2;
@@ -776,6 +1193,67 @@ function draw() {
   ctx.stroke();
   ctx.restore();
 
+  // Dibujar pelotas adicionales
+  gameState.balls.forEach((ballObj, index) => {
+    ctx.save();
+    const colors = ['#ffff00', '#ff00ff'];
+    const ballColor = colors[index % colors.length];
+    const objCenterX = ballObj.x + ballObj.width / 2;
+    const objCenterY = ballObj.y + ballObj.height / 2;
+    
+    ctx.shadowBlur = 10;
+    ctx.shadowColor = ballColor;
+    ctx.fillStyle = ballColor;
+    ctx.beginPath();
+    ctx.arc(objCenterX, objCenterY, ballObj.width / 2, 0, Math.PI * 2);
+    ctx.fill();
+    
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(objCenterX, objCenterY, ballObj.width / 2 + 1, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  });
+
+  // Dibujar indicador de slow motion
+  if (gameState.activePowerUps.slowMotion.active) {
+    const remaining = Math.max(0, gameState.activePowerUps.slowMotion.endTime - Date.now());
+    const totalDuration = POWERUP_TYPES.SLOW_MOTION.duration;
+    const progress = remaining / totalDuration;
+    
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 255, 255, 0.2)';
+    ctx.fillRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
+    
+    // Indicador de tiempo
+    ctx.fillStyle = '#00ffff';
+    ctx.font = 'bold 20px Arial';
+    ctx.textAlign = 'right';
+    ctx.fillText(`SLOW: ${(remaining / 1000).toFixed(1)}s`, BASE_WIDTH - 20, 30);
+    ctx.restore();
+  }
+
+  // Dibujar indicador de magnético
+  if (gameState.activePowerUps.magnetic.active) {
+    const remaining = Math.max(0, gameState.activePowerUps.magnetic.endTime - Date.now());
+    
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 102, 0, 0.5)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.arc(paddle.player.x + paddle.player.width / 2, paddle.player.y + paddle.player.height / 2, 
+            paddle.player.height, 0, Math.PI * 2);
+    ctx.stroke();
+    
+    ctx.fillStyle = '#ff6600';
+    ctx.font = 'bold 16px Arial';
+    ctx.textAlign = 'left';
+    ctx.fillText(`MAGNET: ${(remaining / 1000).toFixed(1)}s`, 20, 30);
+    ctx.restore();
+  }
+
   // Actualizar y dibujar partículas
   gameState.particles = gameState.particles.filter(p => p.life > 0);
   gameState.particles.forEach(p => {
@@ -795,6 +1273,8 @@ function gameLoop() {
     updatePlayerPaddle();
     updateCPUPaddle();
     updateBall();
+    spawnPowerUp();
+    updateActivePowerUps();
   }
 
   draw();
