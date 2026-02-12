@@ -1,0 +1,846 @@
+// ============================================
+// NEON PONG - Estilos Retro 80s
+// ============================================
+
+// Variables de colores Neon
+:root {
+  --neon-pink: #ff00ff;
+  --neon-pink-glow: #ff00ff80;
+  --neon-cyan: #00ffff;
+  --neon-cyan-glow: #00ffff80;
+  --neon-green: #39ff14;
+  --neon-green-glow: #39ff1480;
+  --neon-yellow: #ffff00;
+  --neon-yellow-glow: #ffff0080;
+  --neon-purple: #bf00ff;
+  --neon-purple-glow: #bf00ff80;
+  --dark-bg: #0a0a0f;
+  --darker-bg: #050508;
+  --grid-line: #1a0b2e;
+}
+
+// Reset y base
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Orbitron', monospace;
+  background: var(--dark-bg);
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow-x: hidden;
+  position: relative;
+
+  // Grid de fondo estilo retro
+  background-image:
+    linear-gradient(rgba(191, 0, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(191, 0, 255, 0.03) 1px, transparent 1px);
+  background-size: 50px 50px;
+}
+
+// Efecto CRT (pantalla de tubo)
+.crt-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1000;
+  background:
+    radial-gradient(
+      ellipse at center,
+      transparent 0%,
+      rgba(0, 0, 0, 0.4) 100%
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(0, 0, 0, 0.1) 0px,
+      rgba(0, 0, 0, 0.1) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+}
+
+// Líneas de escaneo
+.scanlines {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 999;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.1),
+    rgba(0, 0, 0, 0.1) 1px,
+    transparent 1px,
+    transparent 2px
+  );
+  animation: scanlines 8s linear infinite;
+}
+
+@keyframes scanlines {
+  0% { transform: translateY(0); }
+  100% { transform: translateY(4px); }
+}
+
+// Contenedor principal
+.game-container {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding: 20px;
+  max-width: 900px;
+  width: 100%;
+}
+
+// Header del juego
+.game-header {
+  text-align: center;
+  margin-bottom: 10px;
+}
+
+// Título Neon
+.neon-title {
+  font-family: 'Press Start 2P', cursive;
+  font-size: clamp(2rem, 6vw, 4rem);
+  color: var(--neon-pink);
+  text-shadow:
+    0 0 10px var(--neon-pink),
+    0 0 20px var(--neon-pink),
+    0 0 40px var(--neon-pink),
+    0 0 80px var(--neon-pink-glow),
+    0 0 120px var(--neon-purple);
+  animation: flicker 3s infinite alternate;
+  position: relative;
+  letter-spacing: 0.1em;
+
+  &::before {
+    content: attr(data-text);
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    color: var(--neon-cyan);
+    text-shadow:
+      0 0 10px var(--neon-cyan),
+      0 0 20px var(--neon-cyan);
+    animation: glitch 2s infinite;
+    clip-path: polygon(0 0, 100% 0, 100% 45%, 0 45%);
+    transform: translate(2px, -2px);
+  }
+
+  &::after {
+    content: attr(data-text);
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    color: var(--neon-green);
+    text-shadow:
+      0 0 10px var(--neon-green),
+      0 0 20px var(--neon-green);
+    animation: glitch 2s infinite reverse;
+    clip-path: polygon(0 55%, 100% 55%, 100% 100%, 0 100%);
+    transform: translate(-2px, 2px);
+  }
+}
+
+@keyframes flicker {
+  0%, 100% { opacity: 1; }
+  41% { opacity: 1; }
+  42% { opacity: 0.8; }
+  43% { opacity: 1; }
+  45% { opacity: 0.5; }
+  46% { opacity: 1; }
+}
+
+@keyframes glitch {
+  0%, 90%, 100% {
+    opacity: 0;
+    transform: translate(0);
+  }
+  92% {
+    opacity: 1;
+    transform: translate(-3px, 0);
+  }
+  94% {
+    opacity: 1;
+    transform: translate(3px, 0);
+  }
+  96% {
+    opacity: 0;
+  }
+}
+
+// Subtítulo
+.subtitle {
+  font-size: 0.9rem;
+  color: var(--neon-cyan);
+  letter-spacing: 0.5em;
+  text-shadow: 0 0 10px var(--neon-cyan);
+  margin-top: 10px;
+}
+
+// Tablero de puntos
+.score-board {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 40px;
+  background: rgba(10, 10, 15, 0.8);
+  border: 2px solid var(--neon-purple);
+  border-radius: 10px;
+  padding: 20px 40px;
+  box-shadow:
+    0 0 20px var(--neon-purple-glow),
+    inset 0 0 20px rgba(191, 0, 255, 0.1);
+}
+
+.player-score,
+.cpu-score {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.label {
+  font-size: 0.7rem;
+  color: var(--neon-cyan);
+  text-shadow: 0 0 5px var(--neon-cyan);
+  letter-spacing: 0.2em;
+}
+
+.score {
+  font-family: 'Press Start 2P', cursive;
+  font-size: 2.5rem;
+  color: var(--neon-pink);
+  text-shadow:
+    0 0 10px var(--neon-pink),
+    0 0 20px var(--neon-pink);
+  min-width: 60px;
+  text-align: center;
+}
+
+.vs {
+  font-family: 'Press Start 2P', cursive;
+  font-size: 1rem;
+  color: var(--neon-yellow);
+  text-shadow: 0 0 10px var(--neon-yellow);
+  animation: pulse 1s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.7; transform: scale(0.95); }
+}
+
+// Área de juego
+.game-area {
+  position: relative;
+  border: 3px solid var(--neon-cyan);
+  border-radius: 10px;
+  box-shadow:
+    0 0 30px var(--neon-cyan-glow),
+    inset 0 0 30px rgba(0, 255, 255, 0.1);
+  background: rgba(5, 5, 8, 0.9);
+  overflow: hidden;
+  touch-action: none; // Prevenir scroll y zoom táctil
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: pointer; // Indicar que es clickeable
+}
+
+#pong-canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  touch-action: none; // Prevenir comportamientos táctiles por defecto
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+// Overlays del juego
+.game-overlay,
+.game-over,
+.pause-screen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  background: rgba(5, 5, 8, 0.95);
+  gap: 20px;
+  touch-action: none; // Prevenir comportamientos táctiles por defecto
+  -webkit-touch-callout: none; // Prevenir menú contextual en iOS
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+// Permitir interacción táctil en los overlays
+.game-overlay {
+  pointer-events: auto;
+}
+
+.start-screen,
+.game-over,
+.pause-screen {
+  text-align: center;
+  pointer-events: auto;
+}
+
+// Textos neon
+.neon-text-pink {
+  font-family: 'Press Start 2P', cursive;
+  font-size: 1.5rem;
+  color: var(--neon-pink);
+  text-shadow:
+    0 0 10px var(--neon-pink),
+    0 0 20px var(--neon-pink),
+    0 0 40px var(--neon-pink);
+  animation: flicker 2s infinite alternate;
+}
+
+.neon-text-cyan {
+  font-family: 'Press Start 2P', cursive;
+  font-size: 1.5rem;
+  color: var(--neon-cyan);
+  text-shadow:
+    0 0 10px var(--neon-cyan),
+    0 0 20px var(--neon-cyan),
+    0 0 40px var(--neon-cyan);
+}
+
+.neon-text-yellow {
+  font-family: 'Press Start 2P', cursive;
+  font-size: 1.5rem;
+  color: var(--neon-yellow);
+  text-shadow:
+    0 0 10px var(--neon-yellow),
+    0 0 20px var(--neon-yellow),
+    0 0 40px var(--neon-yellow);
+}
+
+.neon-text-green {
+  color: var(--neon-green);
+  text-shadow:
+    0 0 10px var(--neon-green),
+    0 0 20px var(--neon-green);
+}
+
+// Variantes de tamaño pequeño para textos de instrucciones
+.neon-text-small {
+  font-size: 0.9rem !important;
+}
+
+// Hints de controles - mostrar según dispositivo
+.keyboard-hint {
+  display: inline;
+}
+
+.touch-hint {
+  display: none !important;
+}
+
+// En dispositivos táctiles, mostrar hint táctil
+@media (hover: none) and (pointer: coarse) {
+  .keyboard-hint {
+    display: none !important;
+  }
+  
+  .touch-hint {
+    display: inline !important;
+  }
+  
+  // Ocultar controles de teclado en móvil
+  .controls {
+    display: none !important;
+  }
+}
+
+// Efecto parpadeo
+.blink {
+  animation: blink 1s infinite;
+}
+
+@keyframes blink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0.3; }
+}
+
+// Pistas de controles
+.controls-hint {
+  margin-top: 30px;
+  font-size: 0.8rem;
+  color: var(--neon-cyan);
+  opacity: 0.8;
+}
+
+// Controles visuales
+.controls {
+  display: flex;
+  gap: 30px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 10px;
+}
+
+.control-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.key {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 10px;
+  background: linear-gradient(180deg, #1a1a2e 0%, #0f0f1a 100%);
+  border: 2px solid var(--neon-purple);
+  border-radius: 5px;
+  color: var(--neon-cyan);
+  font-size: 0.7rem;
+  font-weight: bold;
+  box-shadow:
+    0 0 10px var(--neon-purple-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  text-shadow: 0 0 5px var(--neon-cyan);
+}
+
+.action {
+  font-size: 0.75rem;
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+// Indicador táctil para móvil
+.touch-indicator {
+  display: none;
+  text-align: center;
+  margin-top: 10px;
+  padding: 10px;
+  background: rgba(0, 255, 255, 0.1);
+  border: 1px solid var(--neon-cyan);
+  border-radius: 8px;
+}
+
+.touch-indicator p {
+  margin: 5px 0;
+  font-size: 0.8rem;
+  color: var(--neon-cyan);
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .touch-indicator {
+    display: block;
+  }
+}
+
+// Responsive
+@media (max-width: 768px) {
+  .game-container {
+    padding: 10px;
+    gap: 10px;
+    min-height: 100vh;
+    justify-content: flex-start;
+    padding-top: 20px;
+  }
+
+  .game-header {
+    margin-bottom: 5px;
+  }
+
+  .neon-title {
+    font-size: clamp(1.2rem, 8vw, 2rem);
+    letter-spacing: 0.05em;
+  }
+
+  .subtitle {
+    font-size: 0.7rem;
+    letter-spacing: 0.3em;
+    margin-top: 5px;
+  }
+
+  .score-board {
+    padding: 10px 20px;
+    gap: 20px;
+    border-width: 2px;
+  }
+
+  .player-score,
+  .cpu-score {
+    gap: 3px;
+  }
+
+  .label {
+    font-size: 0.6rem;
+    letter-spacing: 0.1em;
+  }
+
+  .score {
+    font-size: 1.5rem;
+    min-width: 40px;
+  }
+
+  .vs {
+    font-size: 0.8rem;
+  }
+
+  .game-area {
+    border-width: 2px;
+    width: 100%;
+    max-width: 100vw;
+  }
+
+  #pong-canvas {
+    width: 100% !important;
+    height: auto !important;
+    max-height: 50vh;
+  }
+
+  .neon-text-pink,
+  .neon-text-cyan,
+  .neon-text-yellow {
+    font-size: 0.8rem;
+  }
+
+  .neon-text-small {
+    font-size: 0.7rem !important;
+  }
+
+  .game-overlay,
+  .game-over,
+  .pause-screen {
+    gap: 15px;
+  }
+
+  .start-screen h2,
+  .game-over h2,
+  .pause-screen h2 {
+    font-size: 1rem;
+  }
+
+  .controls {
+    gap: 10px;
+    margin-top: 10px;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .control-item {
+    gap: 8px;
+  }
+
+  .key {
+    min-width: 28px;
+    height: 28px;
+    font-size: 0.65rem;
+    padding: 0 6px;
+  }
+
+  .action {
+    font-size: 0.7rem;
+  }
+
+  .controls-hint {
+    margin-top: 15px;
+    font-size: 0.7rem;
+  }
+}
+
+// Mobile pequeño (teléfonos antiguos)
+@media (max-width: 480px) {
+  .game-container {
+    padding: 5px;
+    gap: 8px;
+  }
+
+  .neon-title {
+    font-size: clamp(1rem, 6vw, 1.5rem);
+  }
+
+  .score-board {
+    padding: 8px 15px;
+    gap: 15px;
+  }
+
+  .score {
+    font-size: 1.2rem;
+    min-width: 35px;
+  }
+
+  .neon-text-pink,
+  .neon-text-cyan,
+  .neon-text-yellow {
+    font-size: 0.7rem;
+  }
+
+  .neon-text-small {
+    font-size: 0.6rem !important;
+  }
+
+  .key {
+    min-width: 24px;
+    height: 24px;
+    font-size: 0.6rem;
+  }
+
+  .action {
+    font-size: 0.6rem;
+  }
+}
+
+// Mobile Landscape - cuando se gira el teléfono
+@media (max-width: 926px) and (orientation: landscape) {
+  .game-container {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 5px;
+    gap: 5px;
+    min-height: auto;
+    padding-top: 5px;
+  }
+
+  .game-header {
+    width: 100%;
+    margin-bottom: 0;
+    order: 1;
+  }
+
+  .neon-title {
+    font-size: 1.2rem;
+    letter-spacing: 0.05em;
+  }
+
+  .subtitle {
+    font-size: 0.6rem;
+    margin-top: 2px;
+  }
+
+  // Score board al lado del juego en landscape
+  .score-board {
+    order: 2;
+    flex-direction: column;
+    padding: 8px 10px;
+    gap: 8px;
+    width: auto;
+    min-width: 80px;
+  }
+
+  .player-score,
+  .cpu-score {
+    gap: 2px;
+  }
+
+  .vs {
+    font-size: 0.6rem;
+  }
+
+  .score {
+    font-size: 1.2rem;
+    min-width: 30px;
+  }
+
+  .label {
+    font-size: 0.5rem;
+  }
+
+  // Área de juego más grande en landscape
+  .game-area {
+    order: 3;
+    flex: 1;
+    max-width: calc(100vw - 120px);
+    margin: 0 5px;
+  }
+
+  #pong-canvas {
+    max-height: 75vh;
+    width: auto !important;
+    height: auto !important;
+  }
+
+  // Overlays más compactos
+  .game-overlay,
+  .game-over,
+  .pause-screen {
+    gap: 8px;
+  }
+
+  .neon-text-pink,
+  .neon-text-cyan,
+  .neon-text-yellow {
+    font-size: 0.7rem;
+  }
+
+  .neon-text-small {
+    font-size: 0.6rem !important;
+  }
+
+  // Ocultar controles de teclado y mostrar hint táctil
+  .controls {
+    display: none !important;
+  }
+
+  .controls-hint {
+    margin-top: 8px;
+    font-size: 0.6rem;
+  }
+
+  // Indicador táctil más compacto
+  .touch-indicator {
+    order: 4;
+    width: 100%;
+    margin-top: 5px;
+    padding: 5px;
+  }
+
+  .touch-indicator p {
+    font-size: 0.65rem;
+    margin: 2px 0;
+  }
+}
+
+// Animación de inicio
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.game-container > * {
+  animation: slideIn 0.5s ease-out forwards;
+}
+
+.game-container > *:nth-child(1) { animation-delay: 0.1s; }
+.game-container > *:nth-child(2) { animation-delay: 0.2s; }
+.game-container > *:nth-child(3) { animation-delay: 0.3s; }
+.game-container > *:nth-child(4) { animation-delay: 0.4s; }
+
+// ============================================
+// EFECTOS VISUALES MEJORADOS
+// ============================================
+
+// Screen shake para todo el contenedor del juego
+.game-area {
+  transition: transform 0.05s ease-out;
+  will-change: transform;
+}
+
+// Efecto de flash en el área de juego
+@keyframes flash {
+  0%, 100% { box-shadow: 0 0 30px var(--neon-cyan-glow), inset 0 0 30px rgba(0, 255, 255, 0.1); }
+  50% { box-shadow: 0 0 60px var(--neon-cyan-glow), inset 0 0 50px rgba(0, 255, 255, 0.3); }
+}
+
+// Efecto de pulso para el marcador cuando hay punto
+@keyframes scorePulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.1); }
+}
+
+.score.pulse {
+  animation: scorePulse 0.3s ease-out;
+}
+
+// Canvas con efecto de brillo dinámico
+#pong-canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  filter: drop-shadow(0 0 10px var(--neon-green-glow));
+}
+
+// Efecto de energía en las paletas
+.paddle-glow {
+  position: absolute;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent, var(--neon-cyan-glow), transparent);
+  opacity: 0.5;
+  animation: paddlePulse 2s ease-in-out infinite;
+}
+
+@keyframes paddlePulse {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 0.7; }
+}
+
+// Partículas flotantes en el fondo
+.floating-particle {
+  position: fixed;
+  width: 4px;
+  height: 4px;
+  background: var(--neon-cyan);
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  animation: float 10s infinite;
+  box-shadow: 0 0 10px var(--neon-cyan);
+}
+
+@keyframes float {
+  0%, 100% {
+    opacity: 0;
+    transform: translateY(100vh) rotate(0deg);
+  }
+  10% {
+    opacity: 0.6;
+  }
+  90% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-100vh) rotate(720deg);
+  }
+}
+
+// Mejora del efecto CRT para más inmersión
+.crt-overlay {
+  animation: flicker 0.15s infinite;
+}
+
+// Glow dinámico para el título
+.neon-title {
+  animation: flicker 3s infinite alternate;
+}
+
+// Efecto de scanlines más pronunciado
+.scanlines {
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.15),
+    rgba(0, 0, 0, 0.15) 1px,
+    transparent 1px,
+    transparent 2px
+  );
+}

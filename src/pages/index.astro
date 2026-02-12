@@ -1,0 +1,88 @@
+---
+// Neon Pong Game - Astro Component
+---
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NEON PONG 80s</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Press+Start+2P&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="crt-overlay"></div>
+  <div class="scanlines"></div>
+
+  <div class="game-container">
+    <header class="game-header">
+      <h1 class="neon-title" data-text="NEON PONG">NEON PONG</h1>
+      <div class="subtitle">ARCADE CLASSIC</div>
+    </header>
+
+    <div class="score-board">
+      <div class="player-score">
+        <span class="label">PLAYER</span>
+        <span class="score" id="player-score">0</span>
+      </div>
+      <div class="vs">VS</div>
+      <div class="cpu-score">
+        <span class="label">CPU</span>
+        <span class="score" id="cpu-score">0</span>
+      </div>
+    </div>
+
+    <div class="game-area">
+      <canvas id="pong-canvas" width="800" height="400"></canvas>
+      <div class="game-overlay" id="game-overlay">
+        <div class="start-screen">
+          <h2 class="neon-text-pink">INSERT COIN</h2>
+          <p class="blink neon-text-yellow neon-text-small">PRESIONA ESPACIO PARA INICIAR</p>
+          <div class="controls-hint">
+            <span class="keyboard-hint neon-text-cyan neon-text-small">W / S para mover</span>
+            <span class="touch-hint neon-text-cyan neon-text-small" style="display: none;">Toca y arrastra para mover</span>
+          </div>
+        </div>
+      </div>
+      <div class="game-over" id="game-over" style="display: none;">
+        <h2 class="neon-text-cyan" id="winner-text">PLAYER WINS!</h2>
+        <p class="neon-text-cyan neon-text-small">PRESIONA ESPACIO PARA REINICIAR</p>
+      </div>
+      <div class="pause-screen" id="pause-screen" style="display: none;">
+        <h2 class="neon-text-yellow">PAUSA</h2>
+        <p class="neon-text-cyan neon-text-small">PRESIONA P PARA CONTINUAR</p>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="control-item">
+        <span class="key">W</span>
+        <span class="key">S</span>
+        <span class="action">Mover Paleta</span>
+      </div>
+      <div class="control-item">
+        <span class="key">P</span>
+        <span class="action">Pausa</span>
+      </div>
+      <div class="control-item">
+        <span class="key">SPACE</span>
+        <span class="action">Iniciar</span>
+      </div>
+    </div>
+
+    <div class="touch-indicator">
+      <p>📱 Toca la pantalla para jugar</p>
+      <p>Arrastra para mover la paleta</p>
+      <p>Doble toque para pausar</p>
+    </div>
+  </div>
+
+  <script src="/src/scripts/pong.js"></script>
+</body>
+</html>
+
+<style lang="scss">
+  @use '../styles/main.scss';
+</style>
